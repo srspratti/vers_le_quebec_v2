@@ -1,0 +1,13 @@
+services:
+  db:
+    image: docker.io/library/postgres:16-alpine #postgres:16-alpine
+    environment:
+      POSTGRES_USER: vlq
+      POSTGRES_PASSWORD: vlq
+      POSTGRES_DB: vlq
+    ports:
+      - "5432:5432"
+    volumes:
+      - vlq_pg:/var/lib/postgresql/data
+volumes:
+  vlq_pg:

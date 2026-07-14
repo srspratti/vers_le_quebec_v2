@@ -1,0 +1,23 @@
+# Configuration Fly.io — voir DEPLOY_GUIDE.md / DEPLOY_GUIDE.fr.md
+# ⚠ Change "vers-le-quebec-CHANGE-MOI" pour un nom unique à toi.
+app = "vers-le-quebec-CHANGE-MOI"
+primary_region = "yul" # Montréal 🍁
+
+[build]
+
+[http_service]
+  internal_port = 3000
+  force_https = true
+  auto_stop_machines = "stop"
+  auto_start_machines = true
+  min_machines_running = 0
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "1gb"
+
+# Option A (recommandée) : stockage S3/Tigris → rien à faire ici, juste les variables S3_*.
+# Option B (sans S3) : disque persistant pour les audios — décommente les 3 lignes :
+# [mounts]
+#   source = "uploads"
+#   destination = "/app/public/uploads"

@@ -1,0 +1,381 @@
+generator client {
+  provider      = "prisma-client-js"
+  binaryTargets = ["native", "debian-openssl-3.0.x", "rhel-openssl-3.0.x"]
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  LEARNER
+  TEACHER
+  SPEAKER
+  ADMIN
+}
+
+enum Dialect {
+  QC // Québécois
+  FR // Européen / métropolitain
+  BOTH // les deux, côte à côte
+}
+
+enum LearningStyle {
+  AUDITORY
+  VISUAL
+  KINESTHETIC
+  SOCIAL
+}
+
+enum FeedbackSource {
+  AI
+  TUTOR
+  PEER
+}
+
+enum BookingStatus {
+  REQUESTED
+  CONFIRMED
+  DECLINED
+  CANCELLED
+  COMPLETED
+}
+
+enum HomeworkStatus {
+  SUBMITTED
+  RETURNED
+}
+
+enum CallStatus {
+  RINGING
+  ACTIVE
+  ENDED
+  DECLINED
+  MISSED
+}
+
+enum CardState {
+  NEW
+  LEARNING
+  REVIEW
+  RELEARNING
+}
+
+model User {
+  id            String   @id @default(cuid())
+  email         String   @unique
+  passwordHash  String
+  name          String
+  roles         Role[]   @default([LEARNER])
+  dialect       Dialect  @default(QC)
+  bio           String?
+  createdAt     DateTime @default(now())
+
+  // Profil d'apprenant (questionnaire d'accueil — hérité de Bilingue)
+  level         String         @default("A1") // CECR A1..C2
+  learningStyle LearningStyle?
+  dailyGoalMin  Int            @default(15)
+  motivation    String?
+  streak        Int            @default(0)
+  xp            Int            @default(0)
+  lastActiveAt  DateTime?
+  onboarded     Boolean        @default(false)
+
+  teacherProfile   TeacherProfile?
+  speakerProfile   SpeakerProfile?
+  cards            Card[]
+  recordings       Recording[]
+  chatSessions     ChatSession[]
+  rsvps            EventRsvp[]
+  progress         Progress[]
+  learnerBookings  SessionBooking[]     @relation("LearnerBookings")
+  homeworkSent     HomeworkSubmission[] @relation("HwLearner")
+  homeworkReceived HomeworkSubmission[] @relation("HwTeacher")
+  threadsAsLearner Thread[]             @relation("ThreadLearner")
+  threadsAsTeacher Thread[]             @relation("ThreadTeacher")
+  messages         Message[]
+  callsAsLearner   PracticeCall[]       @relation("CallLearner")
+  callsAsSpeaker   PracticeCall[]       @relation("CallSpeaker")
+}
+
+model TeacherProfile {
+  id              String   @id @default(cuid())
+  userId          String   @unique
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  headline        String
+  bio             String
+  specialties     String[]
+  hourlyRateCad   Int      @default(35)
+  trialRateCad    Int      @default(15)
+  yearsExperience Int      @default(1)
+  verified        Boolean  @default(false)
+  rating          Float    @default(0)
+  ratingCount     Int      @default(0)
+
+  availability AvailabilitySlot[]
+  bookings     SessionBooking[]   @relation("TeacherBookings")
+}
+
+model AvailabilitySlot {
+  id          String         @id @default(cuid())
+  teacherId   String
+  teacher     TeacherProfile @relation(fields: [teacherId], references: [id], onDelete: Cascade)
+  weekday     Int
+  startMinute Int
+  endMinute   Int
+}
+
+model SessionBooking {
+  id        String         @id @default(cuid())
+  learnerId String
+  learner   User           @relation("LearnerBookings", fields: [learnerId], references: [id])
+  teacherId String
+  teacher   TeacherProfile @relation("TeacherBookings", fields: [teacherId], references: [id])
+  startsAt  DateTime
+  endsAt    DateTime
+  durationMin Int          @default(60)
+  status    BookingStatus  @default(REQUESTED)
+  topic     String?
+  note      String?
+  priceCad  Int
+  paid      Boolean        @default(false)
+  roomName  String         @unique @default(cuid())
+  createdAt DateTime       @default(now())
+}
+
+model HomeworkSubmission {
+  id               String         @id @default(cuid())
+  learnerId        String
+  learner          User           @relation("HwLearner", fields: [learnerId], references: [id])
+  teacherId        String
+  teacher          User           @relation("HwTeacher", fields: [teacherId], references: [id])
+  title            String
+  text             String?
+  audioUrl         String?
+  fileUrl          String?
+  unitRef          String?
+  status           HomeworkStatus @default(SUBMITTED)
+  feedbackText     String?
+  feedbackAudioUrl String?
+  grade            String?
+  createdAt        DateTime       @default(now())
+  returnedAt       DateTime?
+}
+
+model Thread {
+  id        String    @id @default(cuid())
+  learnerId String
+  learner   User      @relation("ThreadLearner", fields: [learnerId], references: [id])
+  teacherId String
+  teacher   User      @relation("ThreadTeacher", fields: [teacherId], references: [id])
+  subject   String
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  messages  Message[]
+}
+
+model Message {
+  id        String   @id @default(cuid())
+  threadId  String
+  thread    Thread   @relation(fields: [threadId], references: [id], onDelete: Cascade)
+  senderId  String
+  sender    User     @relation(fields: [senderId], references: [id])
+  body      String
+  audioUrl  String?
+  createdAt DateTime @default(now())
+}
+
+model SpeakerProfile {
+  id           String   @id @default(cuid())
+  userId       String   @unique
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  region       String   @default("Montréal")
+  intro        String
+  interests    String[]
+  isOnline     Boolean  @default(false)
+  lastSeenAt   DateTime @default(now())
+  totalCalls   Int      @default(0)
+  totalMinutes Int      @default(0)
+  rating       Float    @default(0)
+  ratingCount  Int      @default(0)
+}
+
+model PracticeCall {
+  id            String     @id @default(cuid())
+  learnerId     String
+  learner       User       @relation("CallLearner", fields: [learnerId], references: [id])
+  speakerId     String
+  speaker       User       @relation("CallSpeaker", fields: [speakerId], references: [id])
+  roomName      String     @unique @default(cuid())
+  status        CallStatus @default(RINGING)
+  maxMinutes    Int?
+  createdAt     DateTime   @default(now())
+  startedAt     DateTime?
+  endedAt       DateTime?
+  durationSec   Int        @default(0)
+  learnerRating Int?
+  speakerRating Int?
+}
+
+model RtcSignal {
+  id        String   @id @default(cuid())
+  roomName  String
+  senderId  String
+  kind      String
+  payload   String
+  createdAt DateTime @default(now())
+
+  @@index([roomName, createdAt])
+}
+
+model Unit {
+  id          String   @id @default(cuid())
+  order       Int      @unique
+  level       String
+  title       String
+  description String
+  objectives  String[]
+  lessons     Lesson[]
+}
+
+model Lesson {
+  id      String @id @default(cuid())
+  unitId  String
+  unit    Unit   @relation(fields: [unitId], references: [id], onDelete: Cascade)
+  order   Int
+  title   String
+  kind    String
+  content Json
+}
+
+model Card {
+  id         String    @id @default(cuid())
+  userId     String?
+  user       User?     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  front      String
+  back       String
+  ipaQc      String?
+  ipaEu      String?
+  note       String?
+  tag        String?
+  state      CardState @default(NEW)
+  due        DateTime  @default(now())
+  stability  Float     @default(0)
+  difficulty Float     @default(0)
+  reps       Int       @default(0)
+  lapses     Int       @default(0)
+  lastReview DateTime?
+
+  @@index([userId, due])
+}
+
+model Progress {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  key       String
+  score     Int
+  total     Int
+  updatedAt DateTime @updatedAt
+
+  @@unique([userId, key])
+}
+
+
+// ---- Hérité de Bilingue : comparaison de dialectes, immersion, bibliothèque ----
+
+model DialectEntry {
+  id       String  @id @default(cuid())
+  meaning  String // glose anglaise, ex. « car »
+  qcWord   String
+  qcIpa    String?
+  qcNote   String
+  frWord   String
+  frIpa    String?
+  frNote   String
+  diffWord Boolean @default(false)
+  category String  @default("vocabulary")
+}
+
+model MediaItem {
+  id      String  @id @default(cuid())
+  kind    String // "music" | "video"
+  title   String
+  creator String
+  dialect Dialect
+  level   String
+  icon    String  @default("🎵")
+  url     String?
+}
+
+model Resource {
+  id      String  @id @default(cuid())
+  title   String
+  author  String
+  kind    String // "book" | "website" | "reference" | "reader"
+  dialect Dialect @default(BOTH)
+  url     String?
+  icon    String  @default("📖")
+}
+
+// ---- Hérité de Bilingue : essais de prononciation persistés ----
+
+model Recording {
+  id          String         @id @default(cuid())
+  userId      String
+  user        User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  phrase      String
+  targetIpa   String?
+  dialect     Dialect
+  audioUrl    String
+  scorePct    Int?
+  feedback    Json?
+  feedbackVia FeedbackSource @default(AI)
+  createdAt   DateTime       @default(now())
+}
+
+// ---- Hérité de Bilingue : conversations IA persistées ----
+
+model ChatSession {
+  id        String        @id @default(cuid())
+  userId    String
+  user      User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  dialect   Dialect
+  scenario  String        @default("jasette")
+  createdAt DateTime      @default(now())
+  messages  ChatMessage[]
+}
+
+model ChatMessage {
+  id          String      @id @default(cuid())
+  sessionId   String
+  session     ChatSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  role        String // "user" | "assistant"
+  content     String
+  translation String?
+  createdAt   DateTime    @default(now())
+}
+
+// ---- Hérité de Bilingue : rencontres communautaires ----
+
+model Event {
+  id       String      @id @default(cuid())
+  title    String
+  location String
+  dialect  Dialect
+  level    String
+  startsAt DateTime
+  capacity Int         @default(20)
+  rsvps    EventRsvp[]
+}
+
+model EventRsvp {
+  id      String @id @default(cuid())
+  userId  String
+  user    User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  eventId String
+  event   Event  @relation(fields: [eventId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, eventId])
+}
